@@ -30,6 +30,8 @@ export interface CampaignDoc {
   fallbackName?: string;
   status: CampaignStatus;
   statusNote: string | null;
+  workerToken?: string | null;
+  workerHeartbeatAt?: Date | null;
   total: number;
   sentCount: number;
   failedCount: number;

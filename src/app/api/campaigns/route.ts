@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { MongoServerError } from "mongodb";
 import sanitizeHtml from "sanitize-html";
 import { getCollections } from "@/db";
@@ -7,11 +7,12 @@ import type { CampaignDoc } from "@/db/schema";
 import { cleanGreetingPrefix, cleanRecipientName, isValidEmail } from "@/lib/emails";
 import { getActiveSender } from "@/lib/mailer";
 import { htmlToText } from "@/lib/mime";
-import { startCampaign } from "@/lib/queue";
+import { runCampaignSlice } from "@/lib/queue";
 import { rememberAppOrigin, requestOrigin } from "@/lib/settings";
 import type { CampaignSummary, RecipientInput, StartCampaignBody, StoredAttachment } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 const MAX_RECIPIENTS = 2000;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -182,8 +183,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  await campaigns.updateOne({ id }, { $set: { status: "sending", startedAt: new Date() } });
-  startCampaign(id);
+  await campaigns.updateOne(
+    { id },
+    { $set: { status: "sending", startedAt: new Date(), workerToken: null, workerHeartbeatAt: null } },
+  );
+  after(() => runCampaignSlice(id));
 
   return Response.json({ id });
 }

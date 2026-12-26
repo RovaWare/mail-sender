@@ -1,9 +1,10 @@
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { getCollections } from "@/db";
-import { isCampaignRunning } from "@/lib/queue";
+import { HEARTBEAT_STALE_MS, isCampaignWorkerAlive, runCampaignSlice } from "@/lib/queue";
 import type { CampaignDetail, RecipientRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -11,11 +12,25 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
   const c = await campaigns.findOne({ id });
   if (!c) return Response.json({ error: "Campaign not found." }, { status: 404 });
 
-  // Recovery: if the server restarted mid-send, surface a resumable pause.
-  if ((c.status === "sending" || c.status === "queued") && !isCampaignRunning(id)) {
-    c.status = "paused";
-    c.statusNote = "Sending was interrupted. Press Resume to continue where it stopped.";
-    await campaigns.updateOne({ id }, { $set: { status: c.status, statusNote: c.statusNote } });
+  let running = isCampaignWorkerAlive(c);
+
+  if ((c.status === "sending" || c.status === "queued") && !running) {
+    if (c.workerHeartbeatAt && Date.now() - c.workerHeartbeatAt.getTime() >= HEARTBEAT_STALE_MS) {
+      // Previous worker crashed mid-flight — pause cleanly so the user can resume.
+      c.status = "paused";
+      c.statusNote = "Sending was interrupted. Press Resume to continue where it stopped.";
+      await campaigns.updateOne(
+        { id },
+        { $set: { status: c.status, statusNote: c.statusNote, workerToken: null, workerHeartbeatAt: null } },
+      );
+    } else if (c.status === "sending") {
+      // Clean hand-off between serverless slices (or initial grace window).
+      const startedAgoMs = c.startedAt ? Date.now() - c.startedAt.getTime() : 999_999;
+      if (startedAgoMs >= 5_000) {
+        after(() => runCampaignSlice(id));
+      }
+      running = true;
+    }
   }
 
   const recRows = await campaignRecipients
@@ -46,7 +61,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ id: string
     includeUnsubscribe: c.includeUnsubscribe,
     htmlBody: c.htmlBody,
     remaining: Math.max(0, c.total - c.sentCount - c.failedCount),
-    running: isCampaignRunning(id),
+    running,
     recipients,
   };
   return Response.json(detail);

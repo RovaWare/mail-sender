@@ -1,9 +1,10 @@
-import { NextRequest } from "next/server";
+import { NextRequest, after } from "next/server";
 import { getCollections } from "@/db";
 import { getActiveSender } from "@/lib/mailer";
-import { signalStop, startCampaign } from "@/lib/queue";
+import { runCampaignSlice, signalStop } from "@/lib/queue";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -19,7 +20,14 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     signalStop(id);
     await campaigns.updateOne(
       { id },
-      { $set: { status: "paused", statusNote: "Paused by you. The email being sent right now will finish first." } },
+      {
+        $set: {
+          status: "paused",
+          statusNote: "Paused by you. The email being sent right now will finish first.",
+          workerToken: null,
+          workerHeartbeatAt: null,
+        },
+      },
     );
     return Response.json({ ok: true, status: "paused" });
   }
@@ -39,13 +47,15 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
           status: "sending",
           statusNote: null,
           startedAt: c.startedAt ?? new Date(),
+          workerToken: null,
+          workerHeartbeatAt: null,
           provider: sender.provider,
           fromEmail: sender.email,
           fromName: sender.name,
         },
       },
     );
-    startCampaign(id);
+    after(() => runCampaignSlice(id));
     return Response.json({ ok: true, status: "sending" });
   }
 
@@ -56,7 +66,15 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     signalStop(id);
     await campaigns.updateOne(
       { id },
-      { $set: { status: "cancelled", completedAt: new Date(), statusNote: "Stopped by you. Remaining emails were not sent." } },
+      {
+        $set: {
+          status: "cancelled",
+          completedAt: new Date(),
+          statusNote: "Stopped by you. Remaining emails were not sent.",
+          workerToken: null,
+          workerHeartbeatAt: null,
+        },
+      },
     );
     return Response.json({ ok: true, status: "cancelled" });
   }
