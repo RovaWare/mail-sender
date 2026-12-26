@@ -1,4 +1,4 @@
-import { getDb } from "@/db";
+import { describeDbError, getDb } from "@/db";
 
 export const dynamic = "force-dynamic";
 
@@ -7,7 +7,8 @@ export async function GET() {
     const db = await getDb();
     await db.command({ ping: 1 });
     return Response.json({ ok: true });
-  } catch {
-    return Response.json({ ok: false }, { status: 500 });
+  } catch (err) {
+    console.error("[health] db check failed:", err instanceof Error ? err.message : err);
+    return Response.json({ ok: false, error: describeDbError(err) }, { status: 500 });
   }
 }

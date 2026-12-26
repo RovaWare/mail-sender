@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { GmailStatus, SendProvider, ToastFn } from "@/lib/types";
-import { Button, IconCheck, IconGear, IconGoogle, IconInfo, Modal, Spinner, StepCard, Tip } from "./ui";
+import { Button, IconAlert, IconCheck, IconGear, IconGoogle, IconInfo, IconRefresh, Modal, Spinner, StepCard, Tip } from "./ui";
 
 const PROVIDER_LABELS: Record<SendProvider, string> = {
   gmail_smtp: "Gmail App Password",
@@ -13,11 +13,13 @@ const PROVIDER_LABELS: Record<SendProvider, string> = {
 
 export default function StepConnect({
   gmail,
+  statusError,
   onRefresh,
   onOpenSetup,
   toast,
 }: {
   gmail: GmailStatus | null;
+  statusError?: string | null;
   onRefresh: () => Promise<void>;
   onOpenSetup: () => void;
   toast: ToastFn;
@@ -58,9 +60,21 @@ export default function StepConnect({
       done={!!gmail?.connected}
     >
       {gmail === null ? (
-        <div className="flex items-center gap-2 text-sm text-faint">
-          <Spinner /> Checking your connection…
-        </div>
+        statusError ? (
+          <div className="flex flex-col gap-3 rounded-xl border border-danger/25 bg-danger-soft p-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="flex items-start gap-2 text-sm font-medium text-danger">
+              <IconAlert className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{statusError}</span>
+            </p>
+            <Button variant="outline" size="sm" onClick={() => void onRefresh()} className="shrink-0">
+              <IconRefresh className="h-3.5 w-3.5" /> Retry
+            </Button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 text-sm text-faint">
+            <Spinner /> Checking your connection…
+          </div>
+        )
       ) : gmail.connected ? (
         <div className="flex flex-col gap-3 rounded-xl border border-success/20 bg-success-soft p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-3">

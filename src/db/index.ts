@@ -41,7 +41,7 @@ async function getClient(): Promise<{ client: MongoClient; uri: string }> {
     throw new Error("MONGODB_URI is required");
   }
   if (!mongoState.clientPromise) {
-    const client = new MongoClient(uri);
+    const client = new MongoClient(uri, { serverSelectionTimeoutMS: 8000 });
     mongoState.clientPromise = client.connect().catch((err) => {
       mongoState.clientPromise = null;
       mongoState.indexesPromise = null;
@@ -85,6 +85,21 @@ export async function getDb(): Promise<Db> {
   const db = resolveDatabase(client, uri);
   await ensureIndexes(db);
   return db;
+}
+
+export function describeDbError(err: unknown): string {
+  const name = err instanceof Error ? err.name : "";
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  if (msg.includes("MONGODB_URI is required")) {
+    return "MONGODB_URI is missing in environment variables. Add it in Vercel Settings → Environment Variables and redeploy.";
+  }
+  if (/auth|authentication failed|bad auth/i.test(msg)) {
+    return "MongoDB authentication failed. Check the username/password in MONGODB_URI.";
+  }
+  if (/ServerSelection|ENOTFOUND|ECONNREFUSED|timed out|SSL|TLS|topology/i.test(`${name} ${msg}`)) {
+    return "Could not reach MongoDB Atlas. Allow 0.0.0.0/0 in Atlas Network Access and recheck MONGODB_URI.";
+  }
+  return "Could not connect to MongoDB database.";
 }
 
 export type Collections = {

@@ -59,6 +59,7 @@ export default function Page() {
 
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [ready, setReady] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [fullScreen, setFullScreen] = useState(false);
   const toastId = useRef(0);
 
@@ -102,10 +103,16 @@ export default function Page() {
         fetch("/api/gmail/status"),
         fetch("/api/settings"),
       ]);
-      if (statusRes.ok) setGmail((await statusRes.json()) as GmailStatus);
+      if (statusRes.ok) {
+        setGmail((await statusRes.json()) as GmailStatus);
+        setStatusError(null);
+      } else {
+        const errJson = (await statusRes.json().catch(() => ({}))) as { error?: string };
+        setStatusError(errJson.error ?? "Database connection failed. Check MONGODB_URI and Atlas Network Access.");
+      }
       if (settingsRes.ok) setSettings((await settingsRes.json()) as SettingsData);
     } catch {
-      /* offline — keep last state */
+      setStatusError("Could not reach the server. Check your connection and try again.");
     }
   }, []);
 
@@ -437,7 +444,13 @@ export default function Page() {
         {phase === "compose" && (
           <div className={cx(fullScreen ? "space-y-5 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0" : "space-y-5")}>
             <div className={cx(fullScreen ? "space-y-5 lg:col-span-5" : "space-y-5")}>
-              <StepConnect gmail={gmail} onRefresh={refreshGmail} onOpenSetup={() => setSettingsOpen(true)} toast={toast} />
+              <StepConnect
+                gmail={gmail}
+                statusError={statusError}
+                onRefresh={refreshGmail}
+                onOpenSetup={() => setSettingsOpen(true)}
+                toast={toast}
+              />
               <StepRecipients
                 recipients={recipients}
                 invalidEmails={invalidEmails}
