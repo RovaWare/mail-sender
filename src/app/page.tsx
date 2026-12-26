@@ -11,7 +11,7 @@ import StepConnect from "@/components/StepConnect";
 import StepRecipients from "@/components/StepRecipients";
 import StepSend from "@/components/StepSend";
 import { Button, IconCheck, IconSend, Modal, Spinner, Toasts, cx, type Toast } from "@/components/ui";
-import { applyMergeTags, cleanRecipientName, formatDuration } from "@/lib/emails";
+import { applyMergeTags, cleanRecipientName, formatDuration, readJsonSafe } from "@/lib/emails";
 import type {
   CampaignDetail,
   CampaignSummary,
@@ -309,8 +309,10 @@ export default function Page() {
           includeUnsubscribe: includeUnsub,
         }),
       });
-      const json = (await res.json()) as { id?: string; error?: string };
-      if (!res.ok || !json.id) throw new Error(json.error ?? "Could not start sending. Please try again.");
+      const json = await readJsonSafe<{ id?: string }>(res);
+      if (!res.ok || !json.id) {
+        throw new Error(json.error ?? `Could not start sending (HTTP ${res.status}). Please try again.`);
+      }
       try { sessionStorage.removeItem("rova_draft"); } catch { /* ignore */ }
       setConfirmOpen(false);
       setActiveId(json.id);
@@ -333,8 +335,8 @@ export default function Page() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ action }),
         });
-        const json = (await res.json()) as { error?: string };
-        if (!res.ok) throw new Error(json.error ?? "Action failed.");
+        const json = await readJsonSafe(res);
+        if (!res.ok) throw new Error(json.error ?? `Action failed (HTTP ${res.status}).`);
         const d = await fetch(`/api/campaigns/${activeId}`).then((r) => (r.ok ? r.json() : null));
         if (d) {
           setDetail(d as CampaignDetail);
@@ -581,6 +583,7 @@ export default function Page() {
         onClose={() => setSettingsOpen(false)}
         settings={settings}
         onSaved={(s) => {
+          setStatusError(null);
           setSettings(s);
           setGmail({
             provider: s.provider,

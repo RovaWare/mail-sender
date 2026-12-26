@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { readJsonSafe } from "@/lib/emails";
 import type { SendProvider, SettingsData, ToastFn } from "@/lib/types";
 import { Button, IconCheck, IconGoogle, IconInfo, IconMail, Modal, Spinner, cx } from "./ui";
 
@@ -106,9 +107,11 @@ function SettingsForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const json = (await res.json()) as SettingsData & { error?: string };
-      if (!res.ok) throw new Error(json.error ?? "Could not save settings.");
-      onSaved(json);
+      const json = await readJsonSafe<SettingsData>(res);
+      if (!res.ok) {
+        throw new Error(json.error ?? `Could not save settings (HTTP ${res.status}). Check MONGODB_URI on Vercel.`);
+      }
+      onSaved(json as SettingsData);
       toast("success", "Settings saved to MongoDB.");
       onClose();
     } catch (e) {

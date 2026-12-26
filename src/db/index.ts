@@ -102,6 +102,11 @@ export function describeDbError(err: unknown): string {
   return "Could not connect to MongoDB database.";
 }
 
+export function serverErrorResponse(err: unknown, context: string): Response {
+  console.error(`[${context}] error:`, err instanceof Error ? err.message : err);
+  return Response.json({ error: describeDbError(err) }, { status: 500 });
+}
+
 export type Collections = {
   db: Db;
   appSettings: Collection<AppSettingDoc>;

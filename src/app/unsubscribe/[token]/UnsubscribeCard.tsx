@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { readJsonSafe } from "@/lib/emails";
 
 export default function UnsubscribeCard({ token, email }: { token: string; email: string | null }) {
   const [state, setState] = useState<"idle" | "working" | "done" | "error">(email ? "idle" : "error");
@@ -14,10 +15,10 @@ export default function UnsubscribeCard({ token, email }: { token: string; email
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token }),
       });
-      const json = (await res.json()) as { ok?: boolean; error?: string };
+      const json = await readJsonSafe<{ ok?: boolean }>(res);
       if (res.ok && json.ok) setState("done");
       else {
-        setMessage(json.error ?? "Something went wrong. Please try again.");
+        setMessage(json.error ?? `Something went wrong (HTTP ${res.status}). Please try again.`);
         setState("error");
       }
     } catch {
@@ -30,7 +31,7 @@ export default function UnsubscribeCard({ token, email }: { token: string; email
     <main className="flex min-h-screen items-center justify-center bg-white px-4 py-10">
       <div className="w-full max-w-md rounded-2xl border border-line bg-white p-8 text-center shadow-card animate-rise">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/rovaware-mark.jpg" alt="Rovaware" className="mx-auto h-12 w-12 rounded-xl" />
+        <img src="/rovaware-mark.png" alt="Rovaware" className="mx-auto h-12 w-12 rounded-xl bg-[#0b0f19] object-cover" />
         <p className="mt-3 font-display text-sm font-bold tracking-wide text-muted">Rovaware Mail Sender</p>
 
         {state === "done" ? (

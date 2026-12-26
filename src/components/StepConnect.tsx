@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { readJsonSafe } from "@/lib/emails";
 import type { GmailStatus, SendProvider, ToastFn } from "@/lib/types";
 import { Button, IconAlert, IconCheck, IconGear, IconGoogle, IconInfo, IconRefresh, Modal, Spinner, StepCard, Tip } from "./ui";
 
@@ -39,12 +40,14 @@ export default function StepConnect({
   async function disconnect() {
     setDisconnecting(true);
     try {
-      await fetch("/api/gmail/disconnect", { method: "POST" });
+      const res = await fetch("/api/gmail/disconnect", { method: "POST" });
+      const json = await readJsonSafe(res);
+      if (!res.ok) throw new Error(json.error ?? `Could not disconnect (HTTP ${res.status}).`);
       await onRefresh();
       setConfirmDisconnect(false);
       toast("success", "Sender disconnected.");
-    } catch {
-      toast("error", "Could not disconnect. Please try again.");
+    } catch (e) {
+      toast("error", e instanceof Error ? e.message : "Could not disconnect. Please try again.");
     } finally {
       setDisconnecting(false);
     }

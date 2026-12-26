@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getCollections } from "@/db";
+import { getCollections, serverErrorResponse } from "@/db";
 import { requestOrigin } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
@@ -12,15 +12,19 @@ function maskEmail(email: string): string {
 
 async function processUnsubscribe(token: string | null) {
   if (!token) return Response.json({ error: "This unsubscribe link is invalid." }, { status: 400 });
-  const { campaignRecipients, suppressedEmails } = await getCollections();
-  const r = await campaignRecipients.findOne({ unsubscribeToken: token });
-  if (!r) return Response.json({ error: "This unsubscribe link is invalid or has expired." }, { status: 404 });
-  await suppressedEmails.updateOne(
-    { email: r.email },
-    { $setOnInsert: { email: r.email, unsubscribedAt: new Date() } },
-    { upsert: true },
-  );
-  return Response.json({ ok: true, email: maskEmail(r.email) });
+  try {
+    const { campaignRecipients, suppressedEmails } = await getCollections();
+    const r = await campaignRecipients.findOne({ unsubscribeToken: token });
+    if (!r) return Response.json({ error: "This unsubscribe link is invalid or has expired." }, { status: 404 });
+    await suppressedEmails.updateOne(
+      { email: r.email },
+      { $setOnInsert: { email: r.email, unsubscribedAt: new Date() } },
+      { upsert: true },
+    );
+    return Response.json({ ok: true, email: maskEmail(r.email) });
+  } catch (err) {
+    return serverErrorResponse(err, "api/unsubscribe");
+  }
 }
 
 /** One-click unsubscribe (List-Unsubscribe-Post) and confirmation from the page. */

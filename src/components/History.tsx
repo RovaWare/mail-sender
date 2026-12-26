@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { readJsonSafe } from "@/lib/emails";
 import type { CampaignDetail, CampaignSummary, ToastFn } from "@/lib/types";
 import { Button, IconCheck, IconDownload, IconHistory, IconInfo, IconPlay, IconRefresh, IconX, Modal, Spinner, cx } from "./ui";
 
@@ -129,8 +130,8 @@ function ReportContent({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "resume" }),
       });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(json.error ?? "Could not resume.");
+      const json = await readJsonSafe(res);
+      if (!res.ok) throw new Error(json.error ?? `Could not resume (HTTP ${res.status}).`);
       onResume(id);
       onClose();
     } catch (e) {

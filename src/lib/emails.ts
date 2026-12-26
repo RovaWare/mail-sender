@@ -259,3 +259,15 @@ export function formatDuration(ms: number): string {
   const h = Math.floor(min / 60);
   return `${h} h ${min % 60} min`;
 }
+
+export async function readJsonSafe<T extends Record<string, unknown>>(
+  res: Response,
+): Promise<Partial<T> & { error?: string }> {
+  const text = await res.text().catch(() => "");
+  if (!text) return {};
+  try {
+    return JSON.parse(text) as Partial<T> & { error?: string };
+  } catch {
+    return {};
+  }
+}
